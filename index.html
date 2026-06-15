@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>商品異常分析工具</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang TC","Microsoft JhengHei",Arial,sans-serif;background:#F0F4F8;color:#1a2332;min-height:100vh}
+
+/* Header */
+.header{background:#1F4E79;padding:1rem 2rem;display:flex;align-items:center;gap:14px;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.header-icon{font-size:26px}
+.header-text h1{font-size:16px;font-weight:600;color:#fff;letter-spacing:.02em}
+.header-text p{font-size:12px;color:rgba(255,255,255,.6);margin-top:2px}
+
+.container{max-width:1000px;margin:0 auto;padding:2rem 1.5rem}
+
+/* Upload */
+.upload-card{background:#fff;border-radius:14px;border:2px dashed #B8CEDF;padding:2.5rem 2rem;text-align:center;cursor:pointer;transition:border-color .15s,background .15s;margin-bottom:1.5rem}
+.upload-card:hover,.upload-card.drag{border-color:#1F4E79;background:#EBF3FB}
+.upload-card input{display:none}
+.upload-icon{font-size:40px;margin-bottom:.75rem}
+.upload-title{font-size:15px;font-weight:600;color:#1F4E79;margin-bottom:.35rem}
+.upload-hint{font-size:12px;color:#7a8fa6}
+
+/* Progress */
+.prog-wrap{margin-bottom:1rem;display:none}
+.prog-track{height:5px;background:#D9E8F5;border-radius:3px;overflow:hidden}
+.prog-fill{height:100%;background:#1F4E79;width:0%;transition:width .25s;border-radius:3px}
+.prog-label{font-size:12px;color:#5a7a96;margin-top:5px}
+
+/* Alert */
+.alert{padding:10px 16px;border-radius:8px;font-size:13px;margin-bottom:1rem;display:none}
+.alert-ok{background:#E8F5E9;color:#2E7D32;border:1px solid #A5D6A7}
+.alert-err{background:#FFEBEE;color:#C62828;border:1px solid #EF9A9A}
+
+/* Results */
+.results{display:none}
+
+/* Summary cards */
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:1.5rem}
+@media(max-width:640px){.cards{grid-template-columns:repeat(2,1fr)}}
+.card{background:#fff;border-radius:10px;padding:1rem 1.1rem;border:1px solid #e0eaf2}
+.card-label{font-size:11px;color:#7a8fa6;font-weight:500;margin-bottom:5px;text-transform:uppercase;letter-spacing:.04em}
+.card-val{font-size:28px;font-weight:700;color:#1F4E79;line-height:1}
+.card-sub{font-size:11px;color:#a0b4c4;margin-top:4px}
+.card.warn .card-val{color:#C00000}
+.card.purple .card-val{color:#6B2FA0}
+
+/* Section box */
+.box{background:#fff;border-radius:12px;border:1px solid #e0eaf2;margin-bottom:1.25rem;overflow:hidden}
+.box-header{padding:.9rem 1.25rem;border-bottom:1px solid #f0f5f9;display:flex;align-items:center;justify-content:space-between}
+.box-title{font-size:13px;font-weight:600;color:#2c3e50;letter-spacing:.02em}
+.pill{font-size:11px;color:#7a8fa6;background:#f0f5f9;padding:3px 10px;border-radius:20px}
+
+/* Table */
+.tbl-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{padding:9px 14px;text-align:left;font-weight:600;font-size:11px;color:#7a8fa6;background:#fafcfe;border-bottom:1px solid #eef3f8;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
+td{padding:8px 14px;border-bottom:1px solid #f5f8fb;color:#2c3e50}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:#fafcfe}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.store-name{font-weight:600}
+
+/* Badges */
+.bdg{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px}
+.bdg-gray  {background:#EBEBEB;color:#555}
+.bdg-yellow{background:#FFF3CC;color:#7a5c00}
+.bdg-orange{background:#FDE8D0;color:#7D3C0A}
+.bdg-red   {background:#FDDEDE;color:#8B0000}
+.bdg-purple{background:#EDE8FE;color:#4A2D7F}
+
+/* Store grid */
+.store-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;padding:1.1rem}
+.store-card{background:#F7FAFD;border:1px solid #D9E8F5;border-radius:8px;padding:.9rem 1rem}
+.store-card-name{font-size:13px;font-weight:700;color:#1F4E79;margin-bottom:7px}
+.store-card-row{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#5a7a96;margin-bottom:3px}
+.store-card-total{margin-top:8px;padding-top:8px;border-top:1px solid #D9E8F5;display:flex;justify-content:space-between;font-size:13px;font-weight:700;color:#1F4E79}
+
+/* Legend */
+.legend{display:flex;flex-wrap:wrap;gap:8px;padding:.75rem 1.25rem;border-top:1px solid #f0f5f9;background:#fafcfe}
+.legend-item{display:flex;align-items:center;gap:5px;font-size:12px;color:#5a7a96}
+
+/* Buttons */
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:1.25rem}
+.btn{display:inline-flex;align-items:center;gap:7px;padding:9px 18px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;border:none;transition:all .13s;letter-spacing:.01em}
+.btn-primary{background:#1F4E79;color:#fff}
+.btn-primary:hover{background:#185290}
+.btn-outline{background:#fff;color:#1F4E79;border:1.5px solid #1F4E79}
+.btn-outline:hover{background:#EBF3FB}
+.btn-sm{padding:5px 12px;font-size:12px;font-weight:500;border-radius:6px;border:1px solid #D0DDE8;background:#fff;color:#2c3e50;cursor:pointer}
+.btn-sm:hover{background:#f0f5f9}
+
+.footer{text-align:center;font-size:11px;color:#a0b4c4;margin-top:2.5rem;padding-bottom:2rem;line-height:1.8}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-icon">🐾</div>
+  <div class="header-text">
+    <h1>商品異常分析工具</h1>
+    <p>滯銷 &amp; 無銷售紀錄 — 各店報告產生器</p>
+  </div>
+</div>
+
+<div class="container">
+
+  <div class="upload-card" id="drop-zone" onclick="document.getElementById('file-input').click()">
+    <input type="file" id="file-input" accept=".xlsx,.xls">
+    <div class="upload-icon">📂</div>
+    <div class="upload-title">拖曳或點擊上傳 Excel 檔案</div>
+    <div class="upload-hint">ET_商品異常管理報表明細_*.xlsx　每週更新直接重新上傳即可</div>
+  </div>
+
+  <div class="prog-wrap" id="prog-wrap">
+    <div class="prog-track"><div class="prog-fill" id="prog-fill"></div></div>
+    <div class="prog-label" id="prog-label">處理中...</div>
+  </div>
+
+  <div class="alert alert-ok" id="alert-ok"></div>
+  <div class="alert alert-err" id="alert-err"></div>
+
+  <div class="results" id="results">
+
+    <div class="cards" id="cards"></div>
+
+    <div class="actions">
+      <button class="btn btn-primary" id="dl-all">⬇ 下載完整報告（各店工作表）</button>
+      <button class="btn btn-outline" id="reset-btn">↺ 重新上傳</button>
+    </div>
+
+    <div class="box">
+      <div class="box-header">
+        <span class="box-title">各店狀況一覽</span>
+        <span class="pill" id="store-pill"></span>
+      </div>
+      <div class="store-grid" id="store-grid"></div>
+    </div>
+
+    <div class="box">
+      <div class="box-header"><span class="box-title">滯銷天數分布</span></div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>區間</th><th class="num">筆數</th><th class="num">佔比</th><th>說明</th></tr></thead>
+          <tbody id="dist-tbody"></tbody>
+        </table>
+      </div>
+      <div class="legend">
+        <span style="font-size:12px;color:#7a8fa6;font-weight:600">滯銷色標：</span>
+        <span class="legend-item"><span class="bdg bdg-gray">90-180天</span>開始留意</span>
+        <span class="legend-item"><span class="bdg bdg-yellow">181-365天</span>建議處理</span>
+        <span class="legend-item"><span class="bdg bdg-orange">366-730天</span>優先處理</span>
+        <span class="legend-item"><span class="bdg bdg-red">730天以上</span>緊急處理</span>
+        <span class="legend-item"><span class="bdg bdg-purple">無銷售紀錄</span>完全未售出</span>
+      </div>
+    </div>
+
+    <div class="box">
+      <div class="box-header"><span class="box-title">各店明細下載</span></div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>店號</th><th>店名</th><th class="num">真實滯銷</th><th class="num">其中730天+</th><th class="num">無銷售紀錄</th><th class="num">合計</th><th></th></tr></thead>
+          <tbody id="store-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="footer">
+    本工具為純前端工具，所有資料僅在瀏覽器本地處理，不會上傳至任何伺服器<br>
+    分析邏輯：滯銷表假值(46171天)已修正歸類為無銷售紀錄；庫存=0商品已排除
+  </div>
+</div>
+
+<script>
+const dropZone = document.getElementById('drop-zone');
+const fileInput = document.getElementById('file-input');
+let result = null;
+
+dropZone.addEventListener('dragover', e=>{e.preventDefault();dropZone.classList.add('drag')});
+dropZone.addEventListener('dragleave', ()=>dropZone.classList.remove('drag'));
+dropZone.addEventListener('drop', e=>{e.preventDefault();dropZone.classList.remove('drag');handleFile(e.dataTransfer.files[0])});
+fileInput.addEventListener('change', e=>handleFile(e.target.files[0]));
+document.getElementById('reset-btn').addEventListener('click', reset);
+document.getElementById('dl-all').addEventListener('click', ()=>downloadExcel(null));
+
+function showAlert(type, msg){
+  ['alert-ok','alert-err'].forEach(c=>{const el=document.getElementById(c);el.style.display='none';el.textContent=''});
+  const el=document.getElementById('alert-'+type);
+  el.textContent=msg; el.style.display='block';
+}
+function setProgress(pct, label){
+  const w=document.getElementById('prog-wrap'); w.style.display='block';
+  document.getElementById('prog-fill').style.width=pct+'%';
+  document.getElementById('prog-label').textContent=label;
+}
+function reset(){
+  document.getElementById('results').style.display='none';
+  document.getElementById('prog-wrap').style.display='none';
+  ['alert-ok','alert-err'].forEach(c=>{document.getElementById(c).style.display='none'});
+  fileInput.value=''; result=null;
+}
+
+function handleFile(file){
+  if(!file) return;
+  if(!file.name.match(/\.xlsx?$/i)){showAlert('err','請上傳 .xlsx 格式的檔案');return}
+  reset(); setProgress(10,'讀取檔案...');
+  const reader=new FileReader();
+  reader.onload=e=>{
+    try{
+      setProgress(30,'解析工作表...');
+      const wb=XLSX.read(e.target.result,{type:'array',cellDates:true});
+      setProgress(55,'分析分類...');
+      result=analyze(wb);
+      setProgress(85,'產生摘要...');
+      render(result);
+      setProgress(100,'完成');
+      document.getElementById('results').style.display='block';
+      const total=result.staleRows.length+result.zeroRows.length;
+      showAlert('ok','✓ 分析完成：'+file.name+'　共 '+total.toLocaleString()+' 筆異常商品（庫存=0 已排除）');
+    }catch(err){
+      showAlert('err','解析失敗：'+err.message);
+      document.getElementById('prog-wrap').style.display='none';
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function readSheet(wb, nameMatch, headerRow){
+  const name=wb.SheetNames.find(s=>s.includes(nameMatch));
+  if(!name) return [];
+  const raw=XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,defval:null});
+  // auto-detect header row if not specified
+  let hr = headerRow;
+  if(hr===undefined){
+    for(let i=0;i<6;i++){
+      const nonNull=(raw[i]||[]).filter(Boolean).length;
+      if(nonNull>6){hr=i;break}
+    }
+  }
+  const headers=(raw[hr]||[]).map(h=>h?String(h).trim():'');
+  return raw.slice(hr+1).map(row=>{
+    const o={};headers.forEach((h,i)=>{if(h)o[h]=row[i]});return o;
+  }).filter(r=>r['店號']||r['店名']);
+}
+
+function analyze(wb){
+  const FAKE=46171;
+
+  // 滯銷表
+  const staleAll=readSheet(wb,'滯銷');
+  const neverRows=staleAll.filter(r=>!r['最後銷售日']||Number(r['滯銷天數'])===FAKE);
+  const realRows=staleAll.filter(r=>r['最後銷售日']&&Number(r['滯銷天數'])!==FAKE);
+
+  // 迴轉天數表
+  const turnAll=readSheet(wb,'迴轉天數');
+  const staleKeys=new Set(staleAll.map(r=>r['店號']+'_'+r['品號']));
+  const zeroTurn=turnAll.filter(r=>{
+    const q=r['過去90天銷貨數量'];
+    return (q===null||q===undefined||q==='')&&!staleKeys.has(r['店號']+'_'+r['品號']);
+  });
+
+  function grade(d){
+    d=parseFloat(d);
+    if(d>730) return '730天以上';
+    if(d>365) return '366-730天';
+    if(d>180) return '181-365天';
+    return '90-180天';
+  }
+
+  const staleRows=realRows.map(r=>({...r,狀況:'滯銷>90天',滯銷區間:grade(r['滯銷天數'])}));
+  const zeroRows=[...neverRows,...zeroTurn].map(r=>({...r,狀況:'無銷售紀錄',滯銷區間:'無銷售紀錄',最後銷售日:r['最後銷售日']||null,滯銷天數:null}));
+
+  // 排除庫存=0
+  const all=[...staleRows,...zeroRows].filter(r=>Number(r['實際庫存量'])>0);
+  const staleF=all.filter(r=>r['狀況']==='滯銷>90天');
+  const zeroF=all.filter(r=>r['狀況']==='無銷售紀錄');
+
+  // 彙整各店
+  const storeMap={};
+  all.forEach(r=>{
+    const k=r['店號'];
+    if(!storeMap[k]) storeMap[k]={店號:k,店名:r['店名'],stale:0,d730:0,zero:0,intervals:{}};
+    if(r['狀況']==='滯銷>90天'){
+      storeMap[k].stale++;
+      if(r['滯銷區間']==='730天以上') storeMap[k].d730++;
+      storeMap[k].intervals[r['滯銷區間']]=(storeMap[k].intervals[r['滯銷區間']]||0)+1;
+    } else { storeMap[k].zero++; }
+  });
+
+  const dist={'90-180天':0,'181-365天':0,'366-730天':0,'730天以上':0,'無銷售紀錄':0};
+  all.forEach(r=>{if(dist[r['滯銷區間']]!==undefined)dist[r['滯銷區間']]++});
+
+  return{
+    staleRows:staleF, zeroRows:zeroF,
+    stores:Object.values(storeMap).sort((a,b)=>a['店號'].localeCompare(b['店號'])),
+    dist
+  };
+}
+
+function render({staleRows,zeroRows,stores,dist}){
+  const total730=staleRows.filter(r=>r['滯銷區間']==='730天以上').length;
+  const totalAll=staleRows.length+zeroRows.length;
+
+  // Cards
+  document.getElementById('cards').innerHTML=[
+    {label:'真實滯銷',val:staleRows.length,sub:'筆（有最後銷售日）',cls:''},
+    {label:'其中 730天以上',val:total730,sub:'筆（最嚴重）',cls:'warn'},
+    {label:'無銷售紀錄',val:zeroRows.length,sub:'筆',cls:'purple'},
+    {label:'合計待處理',val:totalAll,sub:'筆',cls:''},
+  ].map(c=>`<div class="card ${c.cls}">
+    <div class="card-label">${c.label}</div>
+    <div class="card-val">${c.val.toLocaleString()}</div>
+    <div class="card-sub">${c.sub}</div>
+  </div>`).join('');
+
+  // Store pill
+  document.getElementById('store-pill').textContent=stores.length+' 家門市';
+
+  // Store grid
+  document.getElementById('store-grid').innerHTML=stores.map(s=>{
+    const tot=s.stale+s.zero;
+    const intervalHTML=['90-180天','181-365天','366-730天','730天以上'].map(k=>{
+      const v=s.intervals[k]||0; if(!v) return '';
+      const cls=k==='90-180天'?'bdg-gray':k==='181-365天'?'bdg-yellow':k==='366-730天'?'bdg-orange':'bdg-red';
+      return `<div class="store-card-row"><span>${k}</span><span class="bdg ${cls}">${v}</span></div>`;
+    }).join('');
+    return `<div class="store-card">
+      <div class="store-card-name">${s.店名} <span style="font-size:11px;color:#a0b4c4;font-weight:400">${s.店號}</span></div>
+      ${intervalHTML}
+      ${s.zero?`<div class="store-card-row"><span>無銷售紀錄</span><span class="bdg bdg-purple">${s.zero}</span></div>`:''}
+      <div class="store-card-total"><span>合計</span><strong>${tot.toLocaleString()} 筆</strong></div>
+    </div>`;
+  }).join('');
+
+  // Dist table
+  const grandTotal=Object.values(dist).reduce((a,b)=>a+b,0);
+  const distDef=[
+    ['90-180天','bdg-gray','開始留意，可持續觀察'],
+    ['181-365天','bdg-yellow','建議列入調整清單'],
+    ['366-730天','bdg-orange','優先處理，庫存壓力大'],
+    ['730天以上','bdg-red','緊急處理，建議退貨或促銷'],
+    ['無銷售紀錄','bdg-purple','完全無銷售，建議確認是否下架'],
+  ];
+  document.getElementById('dist-tbody').innerHTML=distDef.map(([k,cls,desc])=>{
+    const cnt=dist[k]||0;
+    const pct=grandTotal>0?Math.round(cnt/grandTotal*100):0;
+    return `<tr><td><span class="bdg ${cls}">${k}</span></td><td class="num"><strong>${cnt.toLocaleString()}</strong></td><td class="num">${pct}%</td><td style="color:#7a8fa6;font-size:12px">${desc}</td></tr>`;
+  }).join('');
+
+  // Store table
+  document.getElementById('store-tbody').innerHTML=stores.map(s=>{
+    const tot=s.stale+s.zero;
+    return `<tr>
+      <td style="color:#a0b4c4">${s.店號}</td>
+      <td class="store-name">${s.店名}</td>
+      <td class="num">${s.stale.toLocaleString()}</td>
+      <td class="num">${s.d730>0?`<span class="bdg bdg-red">${s.d730}</span>`:'—'}</td>
+      <td class="num">${s.zero>0?`<span class="bdg bdg-purple">${s.zero}</span>`:'—'}</td>
+      <td class="num"><strong>${tot.toLocaleString()}</strong></td>
+      <td><button class="btn-sm" onclick="downloadExcel('${s.店號}')">⬇ 下載</button></td>
+    </tr>`;
+  }).join('');
+}
+
+// Excel output
+function buildExcel(storeId){
+  const PROGRESS_OPTS=['待處理','促銷中','聯繫供應商','申請退貨','已下架','暫緩處理'];
+  const OUT_COLS=['狀況','滯銷區間','中類名','小類名','品號','品名','實際庫存量','庫存金額','最後銷售日','滯銷天數','供應商名稱','處理進度','備註'];
+  const wb=XLSX.utils.book_new();
+  const {staleRows,zeroRows,stores}=result;
+  const all=[...staleRows,...zeroRows];
+
+  if(!storeId){
+    // 總覽
+    const sumData=[['店號','店名','真實滯銷','90-180天','181-365天','366-730天','730天以上','無銷售紀錄','合計']];
+    const totals=[0,0,0,0,0,0,0];
+    stores.forEach(s=>{
+      const d1=s.intervals['90-180天']||0,d2=s.intervals['181-365天']||0,d3=s.intervals['366-730天']||0,d4=s.intervals['730天以上']||0;
+      const tc=s.stale+s.zero;
+      sumData.push([s.店號,s.店名,s.stale,d1,d2,d3,d4,s.zero,tc]);
+      [s.stale,d1,d2,d3,d4,s.zero,tc].forEach((v,i)=>totals[i]+=v);
+    });
+    sumData.push(['','合計',...totals]);
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(sumData),'總覽');
+  }
+
+  const targetStores=storeId?stores.filter(s=>s.店號===storeId):stores;
+  targetStores.forEach(s=>{
+    const rows=all.filter(r=>r['店號']===s.店號);
+    rows.sort((a,b)=>{
+      const ca=a['中類名']||'',cb=b['中類名']||'';
+      if(ca!==cb) return ca.localeCompare(cb,'zh-TW');
+      return (parseFloat(b['滯銷天數'])||0)-(parseFloat(a['滯銷天數'])||0);
+    });
+    const data=[OUT_COLS,...rows.map(r=>OUT_COLS.map(c=>{
+      if(c==='處理進度') return '';
+      if(c==='備註') return '';
+      return r[c]??'';
+    }))];
+    const ws=XLSX.utils.aoa_to_sheet(data);
+
+    // 處理進度下拉（Excel data validation — 寫入 !dataValidations）
+    // XLSX 不直接支援 dataValidation，但加上 validation sheet 告知
+    // 改用 comment 方式標示選項
+    const lastRow=rows.length+1;
+    const progColLetter=String.fromCharCode(65+OUT_COLS.indexOf('處理進度'));
+    ws['!dataValidations']=[{
+      sqref:`${progColLetter}2:${progColLetter}${lastRow+1}`,
+      type:'list',
+      formula1:'"'+PROGRESS_OPTS.join(',')+'"',
+      showDropDown:false,
+      allowBlank:true,
+    }];
+
+    // 欄寬
+    ws['!cols']=[12,12,12,16,14,32,10,12,14,10,18,12,20].map(w=>({wch:w}));
+    XLSX.utils.book_append_sheet(wb,ws,(s.店號+'-'+s.店名).slice(0,31));
+  });
+  return wb;
+}
+
+function downloadExcel(storeId){
+  if(!result) return;
+  const wb=buildExcel(storeId);
+  const today=new Date().toISOString().slice(0,10).replace(/-/g,'');
+  const store=storeId?result.stores.find(s=>s.店號===storeId):null;
+  const fname=store?`${store.店名}_滯銷分析_${today}.xlsx`:`各店滯銷分析_${today}.xlsx`;
+  XLSX.writeFile(wb,fname);
+}
+</script>
+</body>
+</html>
